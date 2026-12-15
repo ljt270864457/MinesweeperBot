@@ -1,0 +1,455 @@
+/* ============================================================
+   扫雷小队 — 一个摆在绿绒桌上的塑料玩具
+   材料语言只有三种：绒布（桌面）、象牙塑料（可按的东西）、纸（铭牌/结果牌）
+   唯一的高光动作：砖块被拿走，露出桌面和数字
+
+   本文件是 prototype.html 的样式原样迁移；只追加了瘦客户端需要的
+   连接状态条、请求期间禁用棋盘、结果按钮 disabled 三种状态。
+   ============================================================ */
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+
+:root {
+  --felt: #24624F;
+  --felt-deep: #1A493B;
+  --ink: #14261F;
+  --ink-soft: rgba(20, 38, 31, .55);
+  --tile: #F2E4C9;
+  --tile-hi: #FFF6E3;
+  --tile-lo: #D6BE94;
+  --paper: #FFF8EC;
+  --danger: #F2545B;
+  --butter: #FFD37A;
+  --mint: #9BE3C8;
+  --cell: 46px;
+  --gap: 5px;
+  --font: ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", "Avenir Next",
+          "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  padding: 32px 20px 40px;
+  font-family: var(--font);
+  color: var(--paper);
+  background:
+    radial-gradient(120% 90% at 50% -10%, #337F66 0%, var(--felt) 46%, var(--felt-deep) 100%);
+  -webkit-font-smoothing: antialiased;
+}
+/* 绒布的细颗粒 */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: .055;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.stage {
+  margin: auto;
+  width: fit-content;
+  max-width: min(940px, 100%);
+  min-width: min(360px, 100%);
+}
+
+/* ---------- 顶部：表情小助手 + 铭牌 + 重开 ---------- */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+}
+.id { display: flex; align-items: center; gap: 12px; min-width: 0; }
+
+.mascot { width: 76px; height: 76px; flex: none; }
+.mascot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.mascot .face { display: none; }
+.mascot[data-face="idle"] .f-idle,
+.mascot[data-face="play"] .f-play,
+.mascot[data-face="boom"] .f-boom,
+.mascot[data-face="win"]  .f-win { display: block; }
+.mascot[data-face="idle"] { animation: bob 4.2s ease-in-out infinite; }
+.mascot[data-face="play"] .spark { animation: spark 1.1s ease-in-out infinite; transform-origin: 84px 22px; }
+.mascot[data-face="boom"] { animation: wiggle .5s ease-out 2; }
+
+.plate {
+  background: var(--paper);
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  border-radius: 10px;
+  padding: 7px 13px;
+  font-weight: 800;
+  font-size: 19px;
+  letter-spacing: .04em;
+  transform: rotate(-2.4deg);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, .32);
+  white-space: nowrap;
+}
+
+/* ---------- 所有可按下去的东西，都是同一块象牙塑料 ---------- */
+.key {
+  font: 800 14px/1 var(--font);
+  color: var(--ink);
+  background: var(--tile);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  padding: 10px 15px;
+  cursor: pointer;
+  box-shadow: inset 0 3px 0 var(--tile-hi), inset 0 -4px 0 var(--tile-lo), 0 4px 0 var(--ink);
+  transition: transform .08s ease, box-shadow .08s ease, background .15s ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+.key:active {
+  transform: translateY(4px);
+  box-shadow: inset 0 3px 0 var(--tile-hi), inset 0 -4px 0 var(--tile-lo), 0 0 0 var(--ink);
+}
+.key.ghost {
+  background: transparent;
+  color: #CFEADF;
+  border-color: rgba(207, 234, 223, .38);
+  box-shadow: none;
+}
+.key.ghost:hover { background: rgba(255, 248, 236, .1); }
+.key:focus-visible { outline: 3px solid var(--butter); outline-offset: 3px; }
+.key:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* ---------- 计数器 ---------- */
+.gauges { display: flex; gap: 9px; margin-top: 18px; justify-content: center; }
+.gauge {
+  flex: 0 1 170px;
+  min-width: 108px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 11px 7px;
+  border-radius: 12px;
+  border: 2px solid var(--ink);
+  background: rgba(8, 26, 21, .42);
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, .22);
+  transition: transform .12s ease;
+}
+.gauge .k { font-size: 12px; font-weight: 700; color: #A6D4C3; flex: none; }
+.gauge .v {
+  font-size: 26px;
+  font-weight: 800;
+  color: var(--paper);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.gauge .v em { font-style: normal; font-size: 12px; font-weight: 700; color: #A6D4C3; margin-left: 3px; }
+.gauge.tick { animation: tick .22s ease-out; }
+
+/* ---------- 连接状态条（瘦客户端新增） ---------- */
+.net {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 560px;
+  margin: 12px auto 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 211, 122, .55);
+  background: rgba(8, 26, 21, .5);
+  color: var(--butter);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+}
+.net[hidden] { display: none; }
+.net.offline {
+  border-color: rgba(242, 84, 91, .62);
+  color: #FFC7CC;
+}
+
+/* ---------- 棋盘：一个凹下去的绒布托盘 ---------- */
+.well {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 22px;
+  background: rgba(6, 22, 17, .22);
+  box-shadow: inset 0 7px 0 rgba(0, 0, 0, .17), inset 0 -2px 0 rgba(255, 255, 255, .05);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.well.boom { animation: shake .46s ease-out; }
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 9), var(--cell));
+  gap: var(--gap);
+  justify-content: center;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  padding-bottom: 4px;
+}
+/* 请求进行中：整块棋盘不接受指针输入，避免连点产生两个动作 */
+.board[aria-busy="true"] { pointer-events: none; }
+.board[aria-busy="true"] .cell { cursor: progress; }
+
+/* 未揭开：一块塑料砖（硬边 + 硬投影，不用柔和阴影） */
+.cell {
+  position: relative;
+  width: var(--cell);
+  height: var(--cell);
+  padding: 0;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  font: 800 calc(var(--cell) * .54) / 1 var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  background: var(--tile);
+  border: 2px solid var(--ink);
+  border-radius: calc(var(--cell) * .2);
+  box-shadow: inset 0 calc(var(--cell) * .065) 0 var(--tile-hi),
+              inset 0 calc(var(--cell) * -.087) 0 var(--tile-lo),
+              0 calc(var(--cell) * .087) 0 var(--ink);
+  cursor: pointer;
+  transition: transform .08s ease, box-shadow .08s ease, background .12s ease;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.cell:focus { outline: none; }
+.cell:focus-visible { outline: 3px solid var(--butter); outline-offset: 2px; z-index: 3; }
+
+@media (hover: hover) {
+  .cell:not(.open):hover { background: #FAEEDA; }
+  .cell:not(.open):hover { transform: translateY(-1px); }
+}
+.cell:not(.open):active {
+  transform: translateY(calc(var(--cell) * .087));
+  box-shadow: inset 0 calc(var(--cell) * .065) 0 var(--tile-hi),
+              inset 0 calc(var(--cell) * -.087) 0 var(--tile-lo),
+              0 0 0 var(--ink);
+}
+
+/* 揭开：砖被拿走，露出绒布。数字是唯一的信息密度 */
+.cell.open {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .14), inset 0 2px 0 rgba(0, 0, 0, .16);
+  cursor: pointer;
+  font-size: calc(var(--cell) * .6);
+  text-shadow: 0 2px 0 rgba(6, 22, 17, .55);
+}
+.cell.open:not([data-n]) { cursor: default; }
+.cell[data-n="1"] { color: #A7EBD4; }
+.cell[data-n="2"] { color: #FFD37A; }
+.cell[data-n="3"] { color: #FFA6B2; }
+.cell[data-n="4"] { color: #C9B6FF; }
+.cell[data-n="5"] { color: #8FD0FF; }
+.cell[data-n="6"] { color: #FFBE8F; }
+.cell[data-n="7"] { color: #EAF7A6; }
+.cell[data-n="8"] { color: var(--paper); }
+
+.cell .mark { width: 76%; height: 76%; display: block; pointer-events: none; }
+.cell.flag .mark { color: var(--danger); transform: rotate(-7deg); filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .3)); }
+.cell.mine { background: var(--tile); }
+.cell.mine .mark { opacity: .92; }
+.cell.hit { background: var(--danger); border-color: #7c1f26; }
+.cell.hit .mark { transform: scale(1.08); }
+.cell.hit::before {
+  content: "";
+  position: absolute;
+  inset: -38%;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 211, 122, .95) 0 26%, rgba(242, 84, 91, .45) 45%, rgba(242, 84, 91, 0) 70%);
+  animation: puff .55s ease-out both;
+  z-index: -1;
+}
+.cell.wrong .mark { color: #93A9A0; opacity: .75; }
+.cell.wrong::after {
+  content: "";
+  position: absolute;
+  left: 16%; right: 16%; top: 50%;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--danger);
+  transform: rotate(-24deg);
+}
+.cell.no { animation: no .28s ease-out; }
+
+/* ---------- 底部：档位、抽屉、滑杆 ---------- */
+.tray { margin-top: 18px; display: flex; flex-direction: column; gap: 12px; }
+.levels { display: flex; gap: 8px; flex-wrap: wrap; }
+.levels .key { padding: 9px 14px; font-size: 13px; background: transparent; color: #CFEADF; border-color: rgba(207, 234, 223, .38); box-shadow: none; }
+.levels .key:hover { background: rgba(255, 248, 236, .1); }
+.levels .key.active { background: var(--tile); color: var(--ink); border-color: var(--ink); box-shadow: inset 0 3px 0 var(--tile-hi), inset 0 -4px 0 var(--tile-lo), 0 4px 0 var(--ink); }
+/* 原型这一行的高度由「让机器人试玩」按钮撑起；M4 还没有该按钮，
+   用 38px 的行高占位，保证其余元素与原型逐像素对齐（按钮本身留给 M5）。 */
+.tray-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; min-height: 38px; }
+
+.size { display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 700; color: #BEE3D4; }
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 112px;
+  height: 14px;
+  border-radius: 8px;
+  border: 2px solid var(--ink);
+  background: rgba(8, 26, 21, .42);
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, .28);
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 24px; height: 24px;
+  border-radius: 7px;
+  border: 2px solid var(--ink);
+  background: var(--tile);
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+}
+input[type="range"]::-moz-range-thumb {
+  width: 22px; height: 22px;
+  border-radius: 7px;
+  border: 2px solid var(--ink);
+  background: var(--tile);
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+}
+input[type="range"]:focus-visible { outline: 3px solid var(--butter); outline-offset: 3px; }
+
+.drawer {
+  padding: 14px;
+  border-radius: 16px;
+  border: 2px solid rgba(20, 38, 31, .65);
+  background: rgba(8, 26, 21, .34);
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, .2);
+  animation: unfold .18s ease-out;
+}
+.drawer-grid { display: flex; gap: 14px; flex-wrap: wrap; }
+.drawer-grid label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 700; color: #BEE3D4; }
+.drawer-grid input {
+  width: 78px;
+  font: 800 16px/1 var(--font);
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 9px;
+  padding: 8px 9px;
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, .12);
+}
+.drawer-grid input:focus-visible { outline: 3px solid var(--butter); outline-offset: 2px; }
+.drawer .err { margin: 10px 0 0; font-size: 12px; font-weight: 700; color: #FFC7CC; min-height: 0; }
+.drawer .err:empty { display: none; }
+.drawer-actions { margin-top: 12px; }
+
+.hint { margin: 14px 0 0; font-size: 12px; line-height: 1.6; color: rgba(223, 243, 234, .62); text-align: center; }
+
+/* ---------- 结果牌 ---------- */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(8, 24, 19, .58);
+  animation: fade .18s ease-out;
+}
+.scrim[hidden] { display: none; }
+.result {
+  width: min(340px, 100%);
+  padding: 24px 24px 20px;
+  border-radius: 18px;
+  border: 3px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
+  transform: rotate(-1.3deg);
+  box-shadow: 0 9px 0 rgba(0, 0, 0, .38);
+  animation: drop .26s cubic-bezier(.34, 1.56, .64, 1);
+}
+.result h2 { margin: 0; font-size: 25px; font-weight: 800; letter-spacing: .01em; }
+.result p { margin: 9px 0 0; font-size: 13px; line-height: 1.7; color: #4B6157; }
+.result-actions { display: flex; gap: 9px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
+.result-actions .key { font-size: 13px; padding: 10px 14px; }
+.result-actions .key.ghost { color: #55705F; border-color: rgba(20, 38, 31, .28); box-shadow: none; }
+.result-actions .key.ghost:hover { background: rgba(20, 38, 31, .06); }
+
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.confetti i {
+  position: absolute;
+  top: -24px;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  animation: fall 2.3s cubic-bezier(.25, .6, .35, 1) forwards;
+}
+
+/* ---------- 动效 ---------- */
+@keyframes bob { 0%, 100% { transform: translateY(0) } 50% { transform: translateY(-3px) } }
+@keyframes spark { 0%, 100% { transform: scale(1) } 50% { transform: scale(1.24) } }
+@keyframes wiggle { 0%, 100% { transform: rotate(0) } 25% { transform: rotate(-5deg) } 75% { transform: rotate(5deg) } }
+@keyframes tick { 0% { transform: translateY(-2px); opacity: .55 } 100% { transform: none; opacity: 1 } }
+@keyframes deal {
+  from { transform: translateY(-16px) scale(.82); opacity: 0 }
+  62%  { transform: translateY(2px) scale(1.03) }
+  to   { transform: none; opacity: 1 }
+}
+.board.dealing .cell {
+  animation: deal .3s cubic-bezier(.34, 1.56, .64, 1) both;
+  animation-delay: calc(var(--i, 0) * 13ms);
+}
+@keyframes pop {
+  0% { transform: scale(.5); opacity: 0 }
+  70% { transform: scale(1.07) }
+  100% { transform: scale(1); opacity: 1 }
+}
+.cell.pop { animation: pop .2s cubic-bezier(.34, 1.56, .64, 1) both; animation-delay: calc(var(--d, 0) * 16ms); }
+@keyframes puff { from { transform: scale(.3); opacity: 1 } to { transform: scale(1.25); opacity: 0 } }
+@keyframes shake {
+  0%, 100% { transform: none }
+  18% { transform: translateX(-7px) }
+  38% { transform: translateX(6px) }
+  58% { transform: translateX(-4px) }
+  78% { transform: translateX(2px) }
+}
+@keyframes no { 0%, 100% { transform: none } 30% { transform: translateX(-3px) } 70% { transform: translateX(3px) } }
+@keyframes unfold { from { opacity: 0; transform: translateY(-6px) } to { opacity: 1; transform: none } }
+@keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes drop { from { opacity: 0; transform: rotate(-1.3deg) translateY(14px) scale(.94) } to { opacity: 1; transform: rotate(-1.3deg) } }
+@keyframes fall { to { transform: translateY(108vh) rotate(680deg); opacity: .85 } }
+
+/* ---------- 窄屏 ---------- */
+@media (max-width: 480px) {
+  body { padding: 22px 12px 28px; }
+  .mascot { width: 58px; height: 58px; }
+  .plate { font-size: 15px; padding: 6px 11px; }
+  .head .key { padding: 9px 12px; font-size: 13px; }
+  .gauge { padding: 4px 8px 6px; }
+  .gauge .k { font-size: 10px; }
+  .gauge .v { font-size: 19px; }
+  .levels { gap: 6px; }
+  .levels .key { padding: 8px 11px; font-size: 12px; }
+  .tray-row { gap: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+  }
+}

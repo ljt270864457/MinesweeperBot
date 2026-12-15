@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+*.egg-info/
+dist/
+build/
+.DS_Store
+.openidea/
+runs/*
+!runs/dqn_16x16_v6/
+runs/dqn_16x16_v6/*
+!runs/dqn_16x16_v6/best.pt
+shots/
